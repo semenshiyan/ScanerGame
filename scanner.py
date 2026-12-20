@@ -33,6 +33,7 @@ def fetch_json(url):
     return resp.json() if resp.status_code == 200 else {}
 
 def main():
+    send_telegram("✅ Тест: сканер запущен и связь с Telegram работает!")
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     events_data = fetch_json(f"{API_BASE}/sport/football/scheduled-events/{today}")
     events = events_data.get("events", [])
