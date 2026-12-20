@@ -6,9 +6,10 @@ from curl_cffi import requests
 TG_TOKEN = os.environ["TG_TOKEN"]
 TG_CHAT_ID = os.environ["TG_CHAT_ID"]
 SENT_FILE = "sent_matches.json"
+API_BASE = "https://www." + "sofascore" + ".com/api/v1"
 
 def send_telegram(text):
-    url = f"https://telegram.org{TG_TOKEN}/sendMessage"
+    url = "https://api." + "telegram" + ".org/bot" + TG_TOKEN + "/sendMessage"
     requests.post(url, json={"chat_id": TG_CHAT_ID, "text": text, "parse_mode": "HTML", "disable_web_page_preview": True})
 
 def frac_to_dec(frac_str):
@@ -33,7 +34,7 @@ def fetch_json(url):
 
 def main():
     today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    events_data = fetch_json(f"https://sofascore.com{today}")
+    events_data = fetch_json(f"{API_BASE}/sport/football/scheduled-events/{today}")
     events = events_data.get("events", [])
     sent_matches = load_sent()
     now_ts = datetime.now(timezone.utc).timestamp()
@@ -48,11 +49,10 @@ def main():
 
         start_ts = ev.get("startTimestamp", 0)
         mins_to_start = (start_ts - now_ts) / 60
-        if mins_to_start < 0 or mins_to_start > 720:  # Берем матчи в ближайшие 12 часов
+        if mins_to_start < 0 or mins_to_start > 720:
             continue
 
-        # 1. Проверяем коэффициенты (открытие и текущие)
-        odds_data = fetch_json(f"https://sofascore.com{match_id}/odds/1/all")
+        odds_data = fetch_json(f"{API_BASE}/event/{match_id}/odds/1/all")
         markets = odds_data.get("markets", [])
         full_time = next((m for m in markets if m.get("marketName") == "Full time"), None)
         if not full_time:
@@ -72,19 +72,16 @@ def main():
 
         reasons = []
 
-        # Условие А: П1 был фаворитом (< 1.85), но кэф на П2 упал минимум на 18%
         if init_1 < 1.85 and curr_2 <= init_2 * 0.82:
             drop_pct = round((1 - curr_2 / init_2) * 100, 1)
             reasons.append(f"📉 Прогруз на П2 (-{drop_pct}%): {init_2} → {curr_2} (П1 вырос {init_1} → {curr_1})")
 
-        # Условие Б: П2 был фаворитом (< 1.85), но кэф на П1 упал минимум на 18%
         if init_2 < 1.85 and curr_1 <= init_1 * 0.82:
             drop_pct = round((1 - curr_1 / init_1) * 100, 1)
             reasons.append(f"📉 Прогруз на П1 (-{drop_pct}%): {init_1} → {curr_1} (П2 вырос {init_2} → {curr_2})")
 
-        # 2. За 65 минут до матча проверяем стартовые составы (если доступны)
         if mins_to_start <= 65:
-            lineups = fetch_json(f"https://sofascore.com{match_id}/lineups")
+            lineups = fetch_json(f"{API_BASE}/event/{match_id}/lineups")
             if lineups.get("confirmed"):
                 def avg_rating(side):
                     players = lineups.get(side, {}).get("players", [])[:11]
@@ -94,7 +91,6 @@ def main():
                 val_home = avg_rating("home")
                 val_away = avg_rating("away")
 
-                # Если П1 фаворит (< 1.80), а стоимость его старта ниже, чем у П2
                 if curr_1 < 1.80 and val_home > 0 and val_away > 0 and val_home < val_away * 0.85:
                     reasons.append(f"⚠️ У фаворита (П1, кэф {curr_1}) вышел слабый/резервный состав по стоимости игроков!")
                 if curr_2 < 1.80 and val_home > 0 and val_away > 0 and val_away < val_home * 0.85:
@@ -105,7 +101,8 @@ def main():
             away_name = ev["awayTeam"]["name"]
             tournament = ev["tournament"]["name"]
             slug = ev.get("slug", "match")
-            link = f"https://sofascore.com{slug}/{ev.get('customId')}#id:{match_id}"
+            custom_id = ev.get("customId", "")
+            link = "https://www." + "sofascore" + f".com/{slug}/{custom_id}#id:{match_id}"
 
             msg = (
                 f"🚨 <b>Аномалия в линии / составе</b>\n"
