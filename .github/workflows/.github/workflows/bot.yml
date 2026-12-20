@@ -1,0 +1,38 @@
+name: Odds & Lineup Scanner
+
+on:
+  schedule:
+    - cron: '*/15 * * * *' # Запуск каждые 15 минут
+  workflow_dispatch:       # Кнопка для ручного тестового запуска
+
+permissions:
+  contents: write          # Разрешаем скрипту сохранять базу отправленных матчей
+
+jobs:
+  run-scanner:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install curl_cffi
+
+      - name: Run scanner
+        env:
+          TG_TOKEN: ${{ secrets.TG_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+        run: python scanner.py
+
+      - name: Save sent matches history
+        run: |
+          git config --local user.email "action@github.com"
+          git config --local user.name "GitHub Action"
+          git add sent_matches.json || true
+          git diff --staged --quiet || git commit -m "Update sent matches"
+          git push
